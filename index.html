@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мониторинг камер видеонаблюдения</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap');
+        :root {
+            /* Брендовая палитра в стиле изображения */
+            --brand-red: #d81f33;
+            --brand-navy: #112b66;
+            --accent-blue: #27A7E7;
+            --brand-gold: #d8b04a;
+            --brand-coral: #f16051;
+            --surface: #ffffff;
+            --text: #111827;
+            --muted: #4b5563;
+            --ring: rgba(17, 43, 102, 0.2);
+            /* Статусы камер */
+            --color-working: #eaf9ef;
+            --color-not-working: #ffeaea;
+            --color-intermittent: #fff6e5;
+            /* Элементы интерфейса */
+            --color-city-header: #f7f9fc;
+            --color-recorder-header: #f5f7fb;
+            --border-color: #cbd5e1;
+            --bg: linear-gradient(180deg, #d1d9e6 0%, #c7d0dd 100%);
+            --panel: #e2e8f0; /* более темный серый для панелей */
+            --card: #e8edf4; /* более темный серый для блоков/карточек */
+            --shadow: 0 6px 16px rgba(17, 43, 102, 0.12);
+            --shadow-strong: 0 24px 60px rgba(17, 43, 102, 0.18);
+        }
+        /* Темная тема (в духе Telegram) */
+        .theme-dark {
+            --bg: linear-gradient(180deg, #0e141b 0%, #0b1219 100%);
+            --panel: #111820;
+            --card: #141c24;
+            --text: #e6edf3;
+            --muted: #9aa7b3;
+            --border-color: #1f2a34;
+            --ring: rgba(39, 167, 231, 0.25);
+            --shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+            --shadow-strong: 0 24px 60px rgba(0, 0, 0, 0.5);
+        }
+        
+        body {
+            font-family: 'Montserrat', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 24px;
+            color: var(--text);
+            line-height: 1.6;
+            /* фон управляется темой */
+            background: var(--bg);
+            overflow-x: hidden;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: var(--card);
+            border-radius: 16px;
+            box-shadow: var(--shadow-strong);
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+        
+        header {
+            background: var(--card);
+            color: var(--text);
+            padding: 28px 24px;
+            text-align: center;
+            letter-spacing: 0.04em;
+            border-bottom: 2px solid var(--border-color);
+            box-shadow: var(--shadow);
+        }
+        
+        h1 {
+            margin: 0;
+            font-size: 30px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--text);
+            letter-spacing: 0.06em;
+        }
+        
+        .controls {
+            padding: 18px 20px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: center;
+        }
+        
+        .filter-section {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            flex-grow: 1;
+        }
+        
+        .filter-item {
+            min-width: 200px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+            color: var(--text);
+            letter-spacing: 0.02em;
+            font-family: inherit;
+        }
+        
+        select, input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            background: var(--card);
+            font-size: 14px;
+            outline: none;
+            transition: box-shadow 0.2s, border-color 0.2s;
+            color: var(--text);
+            font-family: inherit;
+        }
+        select:focus, input:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 4px var(--ring);
+        }
+        /* Темная тема: повышение читаемости полей и выпадающих списков */
+        .theme-dark select, .theme-dark input {
+            background: #1b2530;
+            border-color: #2a3640;
+            color: var(--text);
+        }
+        .theme-dark option { background: #1b2530; color: var(--text); }
+        
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 700;
+            transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.3s ease;
+            color: var(--text);
+            font-family: inherit;
+        }
+        
+        #reset-filters {
+            background: var(--panel);
+            color: var(--text);
+            border: 1px solid var(--border-color);
+        }
+        
+        #reset-filters:hover {
+            background: #e6eaf2;
+        }
+        
+        #save-btn {
+            background: linear-gradient(135deg, var(--accent-blue), var(--brand-navy));
+            color: white;
+            box-shadow: 0 10px 24px rgba(39,167,231,0.25);
+        }
+        
+        #save-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 14px 28px rgba(17,43,102,0.22);
+        }
+        
+        .city-group {
+            margin-bottom: 30px;
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            overflow: hidden;
+            background: var(--card);
+        }
+        
+        .city-header {
+            background: var(--card);
+            padding: 18px 20px;
+            font-size: 20px;
+            font-weight: 800;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text);
+        }
+        
+        .recorder-group {
+            margin: 10px 0;
+        }
+        
+        .recorder-header {
+            background: var(--panel);
+            padding: 12px 20px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-left: 4px solid var(--brand-navy);
+            border-top: 1px solid var(--border-color);
+        }
+        
+        .recorder-toggle {
+            background: none;
+            border: none;
+            padding: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-radius: 6px;
+        }
+        
+        .recorder-toggle:hover {
+            background: rgba(0, 0, 0, 0.05);
+        }
+        
+        .theme-dark .recorder-toggle:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .toggle-switch {
+            width: 44px;
+            height: 24px;
+            background: #d1d5db;
+            border: 2px solid #9ca3af;
+            border-radius: 12px;
+            position: relative;
+            transition: all 0.3s ease;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        
+        .theme-dark .toggle-switch {
+            background: #374151;
+            border-color: #4b5563;
+        }
+        
+        .toggle-slider {
+            width: 18px;
+            height: 18px;
+            background: #ffffff;
+            border-radius: 50%;
+            position: absolute;
+            top: 1px;
+            left: 1px;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+        }
+        
+        .theme-dark .toggle-slider {
+            background: #f3f4f6;
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+        
+        .recorder-toggle.active .toggle-switch {
+            background: var(--accent-blue);
+            border-color: var(--accent-blue);
+        }
+        
+        .recorder-toggle.active .toggle-slider {
+            transform: translateX(20px);
+            background: white;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .recorder-model {
+            font-weight: 600;
+            font-size: 12px;
+            color: var(--muted);
+            margin-left: 10px;
+        }
+        
+        .cameras-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 18px;
+            padding: 16px;
+        }
+        
+        .camera-card {
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            background: var(--card);
+            box-shadow: var(--shadow);
+            transition: transform 0.15s ease, box-shadow 0.2s ease;
+        }
+        .camera-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 28px rgba(17, 43, 102, 0.12);
+        }
+        
+        .camera-name {
+            font-weight: 800;
+            font-size: 16px;
+            color: var(--text);
+            font-family: inherit;
+        }
+        
+        .camera-description {
+            font-size: 14px;
+            color: var(--muted);
+            margin: 6px 0 10px;
+            font-family: inherit;
+        }
+        
+        .camera-status {
+            margin-top: auto;
+        }
+        
+        .status-working {
+            background-color: var(--card);
+            border-left: 4px solid #22c55e;
+        }
+        
+        .status-not-working {
+            background-color: var(--card);
+            border-left: 4px solid #ef4444;
+        }
+        
+        .status-intermittent {
+            background-color: var(--card);
+            border-left: 4px solid #f59e0b;
+        }
+        /* Переключатель темы */
+        .theme-toggle {
+            margin-left: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--card);
+            border: 1px solid var(--border-color);
+            border-radius: 999px;
+            padding: 6px 10px;
+            box-shadow: var(--shadow);
+        }
+        .theme-toggle button {
+            background: linear-gradient(135deg, var(--brand-navy), var(--accent-blue));
+            color: #fff;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 999px;
+            font-weight: 700;
+        }
+        
+        .status-counts {
+            display: flex;
+            gap: 12px;
+            font-size: 13px;
+        }
+        
+        .status-count {
+            display: flex;
+            align-items: center;
+            background: var(--card);
+            padding: 6px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            color: var(--text);
+            font-family: inherit;
+        }
+        
+        .status-color {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+        
+        .color-working { background-color: #2ecc71; }
+        .color-not-working { background-color: #e74c3c; }
+        .color-intermittent { background-color: #f39c12; }
+        
+        select.status-select {
+            width: 100%;
+            padding: 6px;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+        }
+        
+        .no-results {
+            padding: 24px;
+            text-align: center;
+            color: var(--muted);
+            font-style: italic;
+        }
+        
+        @media (max-width: 768px) {
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            
+            .filter-section {
+                flex-direction: column;
+                gap: 10px;
+            }
+            
+            .filter-item {
+                min-width: auto;
+            }
+            
+            .cameras-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            body {
+                padding: 12px;
+            }
+            
+            .camera-card {
+                padding: 10px;
+            }
+            
+            .status-counts {
+                flex-wrap: wrap;
+            }
+            
+            .controls {
+                padding: 10px;
+            }
+            
+            .filter-item {
+                margin-bottom: 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Мониторинг состояния камер видеонаблюдения</h1>
+        </header>
+        
+        <div class="controls">
+            <div class="filter-section">
+                <div class="filter-item">
+                    <label for="city-filter">Город</label>
+                    <select id="city-filter">
+                        <option value="">Все города</option>
+                    </select>
+                </div>
+                
+                <div class="filter-item">
+                    <label for="recorder-filter">Регистратор</label>
+                    <select id="recorder-filter">
+                        <option value="">Все регистраторы</option>
+                    </select>
+                </div>
+                
+                <div class="filter-item">
+                    <label for="status-filter">Статус</label>
+                    <select id="status-filter">
+                        <option value="">Все статусы</option>
+                        <option value="working">Рабочая</option>
+                        <option value="not-working">Не рабочая</option>
+                        <option value="intermittent">Работает с перебоями</option>
+                    </select>
+                </div>
+            </div>
+            
+            <button id="reset-filters">Сбросить фильтры</button>
+            <button id="save-btn">Сохранить изменения</button>
+            <div class="theme-toggle">
+                <span id="theme-label">Светлая тема</span>
+                <button id="theme-btn" type="button">Переключить</button>
+            </div>
+        </div>
+        
+        <div id="camera-container">
+            <!-- Данные будут добавлены через JavaScript -->
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script>
+        // Автоматическое определение API URL из параметров URL или localStorage
+        (function initAPI() {
+            // Проверяем параметр URL
+            const urlParams = new URLSearchParams(window.location.search);
+            const apiUrlFromParam = urlParams.get('api');
+            
+            // Проверяем сохраненный URL в localStorage
+            const apiUrlFromStorage = localStorage.getItem('camers_api_url');
+            
+            // Если API не настроен в config.js, используем параметр или сохраненное значение
+            if (!window.CAMERS_API_BASE || window.CAMERS_API_BASE.trim() === '') {
+                if (apiUrlFromParam) {
+                    window.CAMERS_API_BASE = apiUrlFromParam;
+                    localStorage.setItem('camers_api_url', apiUrlFromParam);
+                } else if (apiUrlFromStorage) {
+                    window.CAMERS_API_BASE = apiUrlFromStorage;
+                }
+            } else if (apiUrlFromParam) {
+                // Если есть параметр, обновляем (приоритет у параметра)
+                window.CAMERS_API_BASE = apiUrlFromParam;
+                localStorage.setItem('camers_api_url', apiUrlFromParam);
+            }
+        })();
+
+        // Обновленные данные с моделями регистраторов и описаниями камер
+        // Тема
+        (function initTheme() {
+            const saved = localStorage.getItem('uiTheme');
+            if (saved === 'dark') {
+                document.documentElement.classList.add('theme-dark');
+            }
+        })();
+
+        const cameraData = [
+            {
+                city: "Серпухов-ЦОКОЛЬ",
+                recorder: "Регистратор№1",
+                model: "DS-H1108U",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "склад" },
+                    { name: "Камера№3", description: "зал" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "склад" },
+                    { name: "Камера№7", description: "примерочная" },
+                    { name: "Камера№8", description: "зал" },
+                    { name: "Камера№9", description: "улица" }
+                ]
+            },
+            {
+                city: "Серпухов-ЦОКОЛЬ",
+                recorder: "Регистратор№2",
+                model: "DS-H208QA(D)",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "склад" },
+                    { name: "Камера№3", description: "ком.отдыха" }
+                ]
+            },
+            {
+                city: "Серпухов-ГИПЕР",
+                recorder: "Регистратор№1",
+                model: "DS-H216Q",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "зал" },
+                    { name: "Камера№4", description: "склад" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "зал-обувь" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "склад" },
+                    { name: "Камера№9", description: "зал" },
+                    { name: "Камера№10", description: "зал" },
+                    { name: "Камера№11", description: "зал" },
+                    { name: "Камера№12", description: "зал" },
+                    { name: "Камера№13", description: "примерочная" },
+                    { name: "Камера№14", description: "зал" },
+                    { name: "Камера№15", description: "вход/выход" },
+                    { name: "Камера№16", description: "касса" }
+                ]
+            },
+            {
+                city: "Серпухов-СКЛАД",
+                recorder: "Регистратор№1",
+                model: "DS-H216QA(B)",
+                cameras: [
+                    { name: "Камера№1", description: "склад" },
+                    { name: "Камера№2", description: "склад" },
+                    { name: "Камера№3", description: "склад" },
+                    { name: "Камера№4", description: "склад" },
+                    { name: "Камера№5", description: "склад" },
+                    { name: "Камера№6", description: "склад" },
+                    { name: "Камера№7", description: "склад" },
+                    { name: "Камера№8", description: "склад" },
+                    { name: "Камера№9", description: "склад" },
+                    { name: "Камера№10", description: "склад" },
+                    { name: "Камера№11", description: "выход" },
+                    { name: "Камера№12", description: "лифт" },
+                    { name: "Камера№14", description: "дебаркадер" }
+                ]
+            },
+            {
+                city: "Сергиев Посад",
+                recorder: "Регистратор№1",
+                model: "DDS-H216QA",
+                cameras: [
+                    { name: "Камера№1", description: "зал" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "склад" },
+                    { name: "Камера№4", description: "склад" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "ком.отдыха" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "склад" },
+                    { name: "Камера№9", description: "касса" },
+                    { name: "Камера№10", description: "зал" },
+                    { name: "Камера№11", description: "зал" },
+                    { name: "Камера№12", description: "зал" },
+                    { name: "Камера№13", description: "примерочная" },
+                    { name: "Камера№14", description: "зал" },
+                    { name: "Камера№15", description: "зал" },
+                    { name: "Камера№16", description: "Склад" },
+                    { name: "Камера№17", description: "касса" }
+                ]
+            },
+            {
+                city: "Сормово",
+                recorder: "Регистратор№1",
+                model: "DS-H216QA(B)",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "касса" },
+                    { name: "Камера№3", description: "касса сбоку" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "зал" },
+                    { name: "Камера№7", description: "ком.отдыха" },
+                    { name: "Камера№8", description: "зал" },
+                    { name: "Камера№9", description: "зал" },
+                    { name: "Камера№10", description: "зал" },
+                    { name: "Камера№11", description: "зал" },
+                    { name: "Камера№12", description: "зал" },
+                    { name: "Камера№13", description: "зал" },
+                    { name: "Камера№14", description: "склад" },
+                    { name: "Камера№15", description: "примерочная" },
+                    { name: "Камера№16", description: "зал" },
+                    { name: "Камера№17 (ip)", description: "зал" },
+                    { name: "Камера№18(ip)", description: "зал" }
+                ]
+            },
+            {
+                city: "Сормово",
+                recorder: "Регистратор№2",
+                model: "DS-H204QA(B)",
+                cameras: [
+                    { name: "Камера№1", description: "склад" },
+                    { name: "Камера№2", description: "склад" },
+                    { name: "Камера№3", description: "склад" },
+                    { name: "Камера№4", description: "выход" },
+                    { name: "Камера№5(ip)", description: "выход" }
+                ]
+            },
+            {
+                city: "Обнинск",
+                recorder: "Регистратор№1",
+                model: "DS-H208QA",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "примерочная" },
+                    { name: "Камера№4", description: "склад" },
+                    { name: "Камера№5", description: "склад" },
+                    { name: "Камера№6", description: "склад" },
+                    { name: "Камера№7", description: "выход на складе" },
+                    { name: "Камера№8", description: "лестница" },
+                    { name: "Камера№9(ip)", description: "склад" }
+                ]
+            },
+            {
+                city: "Обнинск",
+                recorder: "Регистратор№2",
+                model: "DS-H208QA",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "вход/зал" },
+                    { name: "Камера№3", description: "зал" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "зал" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "зал" }
+                ]
+            },
+            {
+                city: "Подольск",
+                recorder: "Регистратор№1",
+                model: "DS-H216Q",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "касса" },
+                    { name: "Камера№3", description: "мини-склад" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "склад" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "зал" },
+                    { name: "Камера№9", description: "склад" },
+                    { name: "Камера№10", description: "примерочная" },
+                    { name: "Камера№11", description: "зал" },
+                    { name: "Камера№12", description: "боковая на кассу" },
+                    { name: "Камера№13", description: "зал" }
+                ]
+            },
+            {
+                city: "Подольск",
+                recorder: "Регистратор№2",
+                model: "DS-H208UA",
+                cameras: [
+                    { name: "Камера№1", description: "улица-крыльцо" },
+                    { name: "Камера№2", description: "улица" },
+                    { name: "Камера№3", description: "улица" },
+                    { name: "Камера№4", description: "склад" },
+                    { name: "Камера№5", description: "лифтовая" }
+                ]
+            },
+            {
+                city: "Тула-МИНИ",
+                recorder: "Регистратор№1",
+                model: "DS-H208Q",
+                cameras: [
+                    { name: "Камера№1", description: "зал" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "склад" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "склад" },
+                    { name: "Камера№6", description: "склад" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "зал" },
+                    { name: "Камера№9(ip)", description: "примерочная" }
+                ]
+            },
+            {
+                city: "Тула-МИНИ",
+                recorder: "Регистратор№2",
+                model: "DS-H204QA(B)",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "улица" },
+                    { name: "Камера№3", description: "запасной выход" },
+                    { name: "Камера№4", description: "ком.отдыха" },
+                    { name: "Камера№5", description: "касса" }
+                ]
+            },
+            {
+                city: "Тула-ГИПЕР",
+                recorder: "Регистратор№1",
+                model: "DS-H216QA",
+                cameras: [
+                    { name: "Камера№1", description: "ком.отдыха" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "зал" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "примерочная" },
+                    { name: "Камера№6", description: "склад" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "зал" },
+                    { name: "Камера№9", description: "зал" },
+                    { name: "Камера№10", description: "зал" },
+                    { name: "Камера№11", description: "вход в лифтовую" },
+                    { name: "Камера№12", description: "лифтовая" },
+                    { name: "Камера№13", description: "зал" },
+                    { name: "Камера№14", description: "склад" },
+                    { name: "Камера№15", description: "зал" },
+                    { name: "Камера№16", description: "зал" },
+                    { name: "Камера№17", description: "эвакуац.выход" },
+                    { name: "Камера№18", description: "эвакуац.выход" }
+                ]
+            },
+            {
+                city: "Тула-ГИПЕР",
+                recorder: "Регистратор№2",
+                model: "DS-H208UA",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "касса" },
+                    { name: "Камера№3", description: "склад" },
+                    { name: "Камера№4", description: "склад" },
+                    { name: "Камера№5", description: "боковая кассы" },
+                    { name: "Камера№6", description: "ком.УМ" },
+                    { name: "Камера№7", description: "лифтовая" },
+                    { name: "Камера№8", description: "пустой" },
+                    { name: "Камера№9(ip)", description: "улица" },
+                    { name: "Камера№10(ip)", description: "дебаркадер" }
+                ]
+            },
+            {
+                city: "Владимир",
+                recorder: "Регистратор№1",
+                model: "DS-H208QA(С)",
+                cameras: [
+                    { name: "Камера№1", description: "улица" },
+                    { name: "Камера№2", description: "дебаркадер" },
+                    { name: "Камера№3", description: "дебаркадер" },
+                    { name: "Камера№4", description: "склад" },
+                    { name: "Камера№5", description: "склад" },
+                    { name: "Камера№6", description: "склад" },
+                    { name: "Камера№7", description: "склад" },
+                    { name: "Камера№8", description: "склад" },
+                    { name: "Камера№9(ip)", description: "склад" },
+                    { name: "Камера№10(ip)", description: "склад" }
+                ]
+            },
+            {
+                city: "Владимир",
+                recorder: "Регистратор№2",
+                model: "DS-H216QA(B)",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "касса" },
+                    { name: "Камера№3", description: "боковая кассы" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "зал" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "примерочная" },
+                    { name: "Камера№9", description: "зал" },
+                    { name: "Камера№10", description: "зал" },
+                    { name: "Камера№11", description: "зал" },
+                    { name: "Камера№12", description: "выход/вход" },
+                    { name: "Камера№13", description: "раздевалка" },
+                    { name: "Камера№14", description: "ком.УМ" },
+                    { name: "Камера№15", description: "ком.приема пищи" },
+                    { name: "Камера№16", description: "Склад" },
+                    { name: "Камера№17", description: "зал" },
+                    { name: "Камера№18", description: "зал" }
+                ]
+            },
+            {
+                city: "Владимир",
+                recorder: "Регистратор№3",
+                model: "DS-I214W(C)",
+                cameras: [
+                    { name: "Камера№1", description: "комната с товаром FIX" }
+                ]
+            },
+            {
+                city: "Калуга",
+                recorder: "Регистратор№1",
+                model: "DS-H208Q",
+                cameras: [
+                    { name: "Камера№1", description: "зал" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "зал" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "примерочная" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8(ip)", description: "зал" },
+                    { name: "Камера№9(ip)", description: "зал" }
+                ]
+            },
+            {
+                city: "Калуга",
+                recorder: "Регистратор№2",
+                model: "DS-H216Q",
+                cameras: [
+                    { name: "Камера№1", description: "склад" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "зал" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "зал" },
+                    { name: "Камера№7", description: "склад" },
+                    { name: "Камера№8", description: "склад" },
+                    { name: "Камера№9", description: "зал" },
+                    { name: "Камера№10", description: "выход/вход" },
+                    { name: "Камера№11", description: "зал" },
+                    { name: "Камера№12", description: "боковая на кассу" },
+                    { name: "Камера№13", description: "зал" },
+                    { name: "Камера№14", description: "склад" },
+                    
+                ]
+            },
+            {
+                city: "Калуга",
+                recorder: "Регистратор№3",
+                model: "DS-H208QA",
+                cameras: [
+                    { name: "Камера№1", description: "примерочная" },
+                    { name: "Камера№2", description: "коридор" },
+                    { name: "Камера№3", description: "коридор" },
+                    { name: "Камера№4", description: "коридор" },
+                    { name: "Камера№5", description: "касса" },
+                    { name: "Камера№6", description: "касса" },
+                    { name: "Камера№7", description: "касса" },
+                    { name: "Камера№8", description: "цоколь" },
+                    { name: "Камера№9", description: "улица" }
+                ]
+            },
+            {
+                city: "Калуга",
+                recorder: "Регистратор№4",
+                model: "DS-H208QA",
+                cameras: [
+                    { name: "Камера№1", description: "ком.отдыха" },
+                    { name: "Камера№2", description: "коридор" },
+                    { name: "Камера№3", description: "коридор" },
+                    { name: "Камера№4", description: "зал" }
+                ]
+            },
+            {
+                city: "Ярославль",
+                recorder: "Регистратор№1",
+                model: "DS-H208QA",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "боковая кассы" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "зал" },
+                    { name: "Камера№7", description: "выход/вход" },
+                    { name: "Камера№8", description: "зал" }
+                ]
+            },
+            {
+                city: "Ярославль",
+                recorder: "Регистратор№2",
+                model: "DS-H208QA",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "зал" },
+                    { name: "Камера№3", description: "зал" },
+                    { name: "Камера№4", description: "зал" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "зал" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "примерочная" }
+                ]
+            },
+            {
+                city: "Ярославль",
+                recorder: "Регистратор№3",
+                model: "DS-H208QA",
+                cameras: [
+                    { name: "Камера№1", description: "склад" },
+                    { name: "Камера№2", description: "склад" },
+                    { name: "Камера№3", description: "коридор" },
+                    { name: "Камера№4", description: "ком.отдыха" },
+                    { name: "Камера№5", description: "склад" },
+                    { name: "Камера№6", description: "склад" },
+                    { name: "Камера№7", description: "склад" }
+                ]
+            },
+            {
+                city: "Белинского",
+                recorder: "Регистратор№1",
+                model: "DS-H216QA(B)",
+                cameras: [
+                    { name: "Камера№1", description: "касса" },
+                    { name: "Камера№2", description: "касса" },
+                    { name: "Камера№3", description: "боковая кассы" },
+                    { name: "Камера№4", description: "вход/выход" },
+                    { name: "Камера№5", description: "зал" },
+                    { name: "Камера№6", description: "зал" },
+                    { name: "Камера№7", description: "зал" },
+                    { name: "Камера№8", description: "зал" },
+                    { name: "Камера№9", description: "зал" },
+                    { name: "Камера№10", description: "зал" },
+                    { name: "Камера№11", description: "зал" },
+                    { name: "Камера№12", description: "примерочная" },
+                    { name: "Камера№13", description: "ком.отдыха" },
+                    { name: "Камера№14", description: "дебаркадер/склад" },
+                    { name: "Камера№15", description: "склад" },
+                    { name: "Камера№16", description: "склад" },
+                    { name: "Камера№17", description: "зал" },
+                    { name: "Камера№18", description: "зал" }
+                ]
+            }
+        ,
+{city: "Обнинск Склад", recorder: "Регистратор№1", model: "DS-H216QA(B)", cameras: [{"name": "Камера№1", "description": "ком.отдыха"}, {"name": "Камера№2", "description": "склад - ворота"}, {"name": "Камера№3", "description": "склад"}, {"name": "Камера№4", "description": "склад"}, {"name": "Камера№5", "description": "склад"}, {"name": "Камера№6", "description": "склад"}, {"name": "Камера№7", "description": "склад"}, {"name": "Камера№8", "description": "склад"}, {"name": "Камера№9", "description": "склад"}, {"name": "Камера№10", "description": "склад"}, {"name": "Камера№11", "description": "склад"}, {"name": "Камера№12", "description": "склад"}, {"name": "Камера№13", "description": "склад"}, {"name": "Камера№14", "description": "лестница"}, {"name": "Камера№15", "description": "склад"}, {"name": "Камера№16", "description": "склад - ворота"}]},
+{city: "Обнинск Склад", recorder: "Регистратор№2", model: "DS-H216QA(B)", cameras: [{"name": "Камера№1", "description": "ком.отдыха+офис"}, {"name": "Камера№2", "description": "склад"}, {"name": "Камера№3", "description": "коридор"}, {"name": "Камера№4", "description": "склад"}, {"name": "Камера№5", "description": "тех.комната"}, {"name": "Камера№6", "description": "туалет"}, {"name": "Камера№7", "description": "офис"}, {"name": "Камера№8", "description": "офис"}, {"name": "Камера№9", "description": "тех.комната"}, {"name": "Камера№10", "description": "улица"}, {"name": "Камера№11", "description": "улица"}, {"name": "Камера№12", "description": "улица"}, {"name": "Камера№13", "description": "склад"}, {"name": "Камера№14", "description": "склад"}, {"name": "Камера№15", "description": "склад"}, {"name": "Камера№16", "description": "склад"}]},
+{city: "Анино Склад", recorder: "Регистратор№1", model: "DS-H208QA", cameras: [{"name": "Камера№1", "description": "офис"}, {"name": "Камера№2", "description": "склад"}, {"name": "Камера№3", "description": "склад"}, {"name": "Камера№4", "description": "склад"}, {"name": "Камера№5", "description": "склад"}, {"name": "Камера№6", "description": "склад"}, {"name": "Камера№7", "description": "склад"}, {"name": "Камера№8", "description": "склад"}, {"name": "Камера№9", "description": "склад+мусор"}]},
+{city: "Анино Склад", recorder: "Регистратор№2", model: "DS-H208QA", cameras: [{"name": "Камера№1", "description": "склад"}, {"name": "Камера№2", "description": "склад"}, {"name": "Камера№3", "description": "склад"}, {"name": "Камера№4", "description": "склад"}, {"name": "Камера№5", "description": "улица"}, {"name": "Камера№6", "description": "склад"}, {"name": "Камера№7", "description": "склад"}, {"name": "Камера№8", "description": "склад"}, {"name": "Камера№9", "description": "склад"}]},
+{city: "Анино Склад", recorder: "Камеры в облаке", model: "Облако", cameras: [{"name": "Камера№1", "description": "улица"}, {"name": "Камера№2", "description": "выход на улицу"}]},
+{city: "Обнинск", recorder: "Регистратор№3", model: "DS-H204QA", cameras: [{"name": "Камера№1", "description": "ip, цоколь"}, {"name": "Камера№2", "description": "ip, цоколь"}, {"name": "Камера№3", "description": "ip, улица"}]}
+];
+
+        // Загрузка данных из localStorage (локальный кеш)
+        let savedStatuses = JSON.parse(localStorage.getItem('cameraStatuses')) || {};
+
+        // === Настройки удаленного API (общее хранилище для всех) ===
+        // Можно задать в отдельном файле config.js: window.CAMERS_API_BASE = 'https://<name>.workers.dev'
+        const API_BASE = (window.CAMERS_API_BASE || '').trim();
+
+        // Флаг для отслеживания изменений
+        let hasUnsavedChanges = false;
+        let syncInProgress = false;
+        let syncInterval = null;
+
+        async function loadRemoteStatuses() {
+            if (!API_BASE) return null;
+            try {
+                const res = await fetch(`${API_BASE}/statuses?t=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                return data && typeof data === 'object' ? data : {};
+            } catch (e) {
+                console.warn('Не удалось загрузить статусы с сервера:', e);
+                return null;
+            }
+        }
+
+        async function saveRemoteStatuses(statuses) {
+            if (!API_BASE) return false;
+            try {
+                const res = await fetch(`${API_BASE}/statuses`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(statuses)
+                });
+                return res.ok;
+            } catch (e) {
+                console.warn('Не удалось сохранить статусы на сервер:', e);
+                return false;
+            }
+        }
+
+        // Автоматическое сохранение
+        async function autoSave() {
+            // Сохраняем локально
+            localStorage.setItem('cameraStatuses', JSON.stringify(savedStatuses));
+            
+            // Сохраняем на сервер, если API настроен
+            if (API_BASE) {
+                const ok = await saveRemoteStatuses(savedStatuses);
+                if (ok) {
+                    hasUnsavedChanges = false;
+                    updateSyncIndicator('synced');
+                } else {
+                    updateSyncIndicator('error');
+                }
+            } else {
+                hasUnsavedChanges = false;
+            }
+        }
+
+        // Индикатор синхронизации
+        function updateSyncIndicator(status) {
+            const saveBtn = document.getElementById('save-btn');
+            if (!saveBtn) return;
+            
+            if (status === 'syncing') {
+                saveBtn.textContent = 'Синхронизация...';
+                saveBtn.style.opacity = '0.7';
+                saveBtn.disabled = true;
+            } else if (status === 'synced') {
+                saveBtn.textContent = '✓ Сохранено';
+                saveBtn.style.opacity = '1';
+                saveBtn.disabled = false;
+                setTimeout(() => {
+                    if (saveBtn.textContent === '✓ Сохранено') {
+                        saveBtn.textContent = 'Сохранить изменения';
+                    }
+                }, 2000);
+            } else if (status === 'error') {
+                saveBtn.textContent = '⚠ Ошибка синхронизации';
+                saveBtn.style.opacity = '1';
+                saveBtn.disabled = false;
+                setTimeout(() => {
+                    if (saveBtn.textContent === '⚠ Ошибка синхронизации') {
+                        saveBtn.textContent = hasUnsavedChanges ? 'Сохранить изменения' : '✓ Сохранено';
+                    }
+                }, 3000);
+            } else {
+                saveBtn.textContent = hasUnsavedChanges ? 'Сохранить изменения' : '✓ Сохранено';
+                saveBtn.style.opacity = '1';
+                saveBtn.disabled = false;
+            }
+        }
+
+        // Автоматическая синхронизация с сервером
+        async function syncFromServer() {
+            if (syncInProgress || !API_BASE) return;
+            
+            syncInProgress = true;
+            try {
+                const remote = await loadRemoteStatuses();
+                if (remote && Object.keys(remote).length > 0) {
+                    // Объединяем: серверные данные как база, локальные имеют приоритет
+                    // Это позволяет получать обновления от других пользователей, 
+                    // но сохраняет локальные изменения пользователя
+                    const merged = { ...remote, ...savedStatuses };
+                    const hasChanges = JSON.stringify(merged) !== JSON.stringify(savedStatuses);
+                    
+                    if (hasChanges) {
+                        savedStatuses = merged;
+                        localStorage.setItem('cameraStatuses', JSON.stringify(savedStatuses));
+                        // Перерисовываем только если страница видима
+                        if (!document.hidden) {
+                            const cityFilter = document.getElementById('city-filter')?.value || '';
+                            const recorderFilter = document.getElementById('recorder-filter')?.value || '';
+                            const statusFilter = document.getElementById('status-filter')?.value || '';
+                            renderCameras(cityFilter, recorderFilter, statusFilter);
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('Ошибка синхронизации:', e);
+            } finally {
+                syncInProgress = false;
+            }
+        }
+
+        // Запуск автоматической синхронизации
+        function startAutoSync() {
+            if (!API_BASE) return;
+            
+            // Синхронизация каждые 5 секунд
+            if (syncInterval) clearInterval(syncInterval);
+            syncInterval = setInterval(syncFromServer, 5000);
+            
+            // Синхронизация при возврате на вкладку
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) {
+                    syncFromServer();
+                }
+            });
+        }
+
+        // Генерация уникального ID камеры
+        function getCameraId(city, recorder, camera) {
+            return `${city}-${recorder}-${camera}`;
+        }
+
+        // Отображение данных
+        function renderCameras(filterCity = '', filterRecorder = '', filterStatus = '') {
+            const container = document.getElementById('camera-container');
+            container.innerHTML = '';
+
+            // Группировка по городам
+            const cities = [...new Set(cameraData.map(item => item.city))];
+            const filteredCities = filterCity ? [filterCity] : cities;
+            
+            updateFilters();
+            
+            let hasResults = false;
+            
+            filteredCities.forEach(city => {
+                const cityItems = cameraData.filter(item => item.city === city);
+                const cityGroup = document.createElement('div');
+                cityGroup.className = 'city-group';
+                
+                const cityStats = { working: 0, notWorking: 0, intermittent: 0 };
+                
+                const cityHeader = document.createElement('div');
+                cityHeader.className = 'city-header';
+                
+                cityItems.forEach(item => {
+                    if (filterRecorder && filterRecorder !== item.recorder) return;
+                    
+                    const recorderGroup = document.createElement('div');
+                    recorderGroup.className = 'recorder-group';
+                    
+                    const recorderHeader = document.createElement('div');
+                    recorderHeader.className = 'recorder-header';
+                    recorderHeader.innerHTML = `
+                        <div>
+                            ${item.recorder} <span class="recorder-model">(${item.model})</span>
+                        </div>
+                        <button class="recorder-toggle" data-city="${city}" data-recorder="${item.recorder}" title="Отключить все камеры">
+                            <div class="toggle-switch">
+                                <div class="toggle-slider"></div>
+                            </div>
+                        </button>
+                    `;
+                    
+                    const camerasGrid = document.createElement('div');
+                    camerasGrid.className = 'cameras-grid';
+                    
+                    item.cameras.forEach(camera => {
+                        const cameraId = getCameraId(city, item.recorder, camera.name);
+                        const status = savedStatuses[cameraId] || 'working';
+                        
+                        if (filterStatus && filterStatus !== status) return;
+                        
+                        if (status === 'working') cityStats.working++;
+                        else if (status === 'not-working') cityStats.notWorking++;
+                        else if (status === 'intermittent') cityStats.intermittent++;
+                        
+                        const cameraCard = document.createElement('div');
+                        cameraCard.className = `camera-card status-${status}`;
+                        
+                        cameraCard.innerHTML = `
+                            <div class="camera-name">${camera.name}</div>
+                            <div class="camera-description">${camera.description}</div>
+                            <div class="camera-status">
+                                <select class="status-select" data-camera-id="${cameraId}">
+                                    <option value="working" ${status === 'working' ? 'selected' : ''}>Рабочая</option>
+                                    <option value="not-working" ${status === 'not-working' ? 'selected' : ''}>Не рабочая</option>
+                                    <option value="intermittent" ${status === 'intermittent' ? 'selected' : ''}>Работает с перебоями</option>
+                                </select>
+                            </div>
+                        `;
+                        
+                        camerasGrid.appendChild(cameraCard);
+                        hasResults = true;
+                    });
+                    
+                    if (camerasGrid.children.length > 0) {
+                        recorderGroup.appendChild(recorderHeader);
+                        recorderGroup.appendChild(camerasGrid);
+                        cityGroup.appendChild(recorderGroup);
+                    }
+                });
+                
+                cityHeader.innerHTML = `
+                    <span>${city}</span>
+                    <div class="status-counts">
+                        <div class="status-count"><span class="status-color color-working"></span> ${cityStats.working}</div>
+                        <div class="status-count"><span class="status-color color-not-working"></span> ${cityStats.notWorking}</div>
+                        <div class="status-count"><span class="status-color color-intermittent"></span> ${cityStats.intermittent}</div>
+                    </div>
+                `;
+                
+                if (cityGroup.children.length > 0) {
+                    cityGroup.prepend(cityHeader);
+                    container.appendChild(cityGroup);
+                }
+            });
+            
+            if (!hasResults) {
+                container.innerHTML = '<div class="no-results">Нет камер, соответствующих выбранным фильтрам</div>';
+            }
+            
+            document.querySelectorAll('.status-select').forEach(select => {
+                select.addEventListener('change', function() {
+                    const cameraId = this.getAttribute('data-camera-id');
+                    savedStatuses[cameraId] = this.value;
+                    hasUnsavedChanges = true;
+                    const card = this.closest('.camera-card');
+                    card.className = `camera-card status-${this.value}`;
+                    
+                    // Автоматическое сохранение
+                    updateSyncIndicator('syncing');
+                    autoSave().then(() => {
+                        updateSyncIndicator('synced');
+                    });
+                });
+            });
+            
+            // Обработчик для кнопок отключения регистраторов
+            document.querySelectorAll('.recorder-toggle').forEach(button => {
+                button.addEventListener('click', function() {
+                    const city = this.getAttribute('data-city');
+                    const recorder = this.getAttribute('data-recorder');
+                    const isActive = this.classList.contains('active');
+                    
+                    // Находим все камеры этого регистратора
+                    const recorderGroup = this.closest('.recorder-group');
+                    const cameraCards = recorderGroup.querySelectorAll('.camera-card');
+                    
+                    if (isActive) {
+                        // Включаем все камеры (возвращаем в рабочее состояние)
+                        cameraCards.forEach(card => {
+                            const select = card.querySelector('.status-select');
+                            const cameraId = select.getAttribute('data-camera-id');
+                            
+                            select.value = 'working';
+                            savedStatuses[cameraId] = 'working';
+                            card.className = 'camera-card status-working';
+                        });
+                        this.classList.remove('active');
+                    } else {
+                        // Отключаем все камеры
+                        cameraCards.forEach(card => {
+                            const select = card.querySelector('.status-select');
+                            const cameraId = select.getAttribute('data-camera-id');
+                            
+                            select.value = 'not-working';
+                            savedStatuses[cameraId] = 'not-working';
+                            card.className = 'camera-card status-not-working';
+                        });
+                        this.classList.add('active');
+                    }
+                    
+                    // Автоматическое сохранение при изменении статусов регистратора
+                    hasUnsavedChanges = true;
+                    updateSyncIndicator('syncing');
+                    autoSave().then(() => {
+                        updateSyncIndicator('synced');
+                    });
+                });
+            });
+        }
+
+        // Обновление фильтров
+        function updateFilters() {
+            const cityFilter = document.getElementById('city-filter');
+            const recorderFilter = document.getElementById('recorder-filter');
+            
+            const cities = [...new Set(cameraData.map(item => item.city))];
+            
+            if (cityFilter.options.length <= 1) {
+                cities.forEach(city => {
+                    const option = document.createElement('option');
+                    option.value = city;
+                    option.textContent = city;
+                    cityFilter.appendChild(option);
+                });
+            }
+            
+            const selectedCity = cityFilter.value;
+            const recorders = [...new Set(cameraData
+                .filter(item => !selectedCity || item.city === selectedCity)
+                .map(item => item.recorder))];
+            
+            recorderFilter.innerHTML = '<option value="">Все регистраторы</option>';
+            recorders.forEach(recorder => {
+                const option = document.createElement('option');
+                option.value = recorder;
+                option.textContent = recorder;
+                recorderFilter.appendChild(option);
+            });
+        }
+
+        // Инициализация страницы
+        document.addEventListener('DOMContentLoaded', async function() {
+            // Пробуем загрузить общие статусы с сервера и слить с локальным кешем
+            const remote = await loadRemoteStatuses();
+            if (remote && Object.keys(remote).length) {
+                // Объединяем: серверные данные как база, локальные имеют приоритет (если есть)
+                const localKeys = Object.keys(savedStatuses);
+                if (localKeys.length > 0) {
+                    // Есть локальные данные - объединяем (локальные имеют приоритет)
+                    savedStatuses = { ...remote, ...savedStatuses };
+                } else {
+                    // Нет локальных данных - используем серверные
+                    savedStatuses = remote;
+                }
+                localStorage.setItem('cameraStatuses', JSON.stringify(savedStatuses));
+            }
+            renderCameras();
+            
+            // Запускаем автоматическую синхронизацию
+            startAutoSync();
+            
+            // Первая синхронизация через 2 секунды после загрузки
+            setTimeout(syncFromServer, 2000);
+            
+            document.getElementById('city-filter').addEventListener('change', function() {
+                renderCameras(this.value, document.getElementById('recorder-filter').value, document.getElementById('status-filter').value);
+            });
+            
+            document.getElementById('recorder-filter').addEventListener('change', function() {
+                renderCameras(document.getElementById('city-filter').value, this.value, document.getElementById('status-filter').value);
+            });
+            
+            document.getElementById('status-filter').addEventListener('change', function() {
+                renderCameras(document.getElementById('city-filter').value, document.getElementById('recorder-filter').value, this.value);
+            });
+            
+            document.getElementById('reset-filters').addEventListener('click', function() {
+                document.getElementById('city-filter').value = '';
+                document.getElementById('recorder-filter').value = '';
+                document.getElementById('status-filter').value = '';
+                renderCameras();
+            });
+            
+            document.getElementById('save-btn').addEventListener('click', async function() {
+                updateSyncIndicator('syncing');
+                await autoSave();
+                updateSyncIndicator('synced');
+            });
+            
+            // Обновляем индикатор при загрузке
+            updateSyncIndicator('synced');
+
+            // Переключение темы
+            const themeBtn = document.getElementById('theme-btn');
+            const themeLabel = document.getElementById('theme-label');
+            function applyThemeLabel() {
+                const isDark = document.documentElement.classList.contains('theme-dark');
+                themeLabel.textContent = isDark ? 'Темная тема' : 'Светлая тема';
+            }
+            applyThemeLabel();
+            themeBtn.addEventListener('click', function() {
+                const root = document.documentElement;
+                const isDark = root.classList.toggle('theme-dark');
+                localStorage.setItem('uiTheme', isDark ? 'dark' : 'light');
+                applyThemeLabel();
+            });
+        });
+    </script>
+</body>
+</html>
